@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bolo English</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b6e66">
+<meta name="claude:search" content="Language speaking practice and translator app for Hindi speakers. Chat with an AI friend in many languages, get corrections, translate between any two languages, and track streaks and past mistakes.">
+<style>
+:root{--bg:#eef4f3;--card:#fff;--ink:#12302e;--mute:#4d6663;--acc:#0b6e66;--on:#fff;--fix:#fff0c2;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1b1a;--card:#172827;--ink:#e4f1ef;--mute:#9db8b4;--acc:#5ccfc0;--on:#06201d;--fix:#40360f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1b1a;--card:#172827;--ink:#e4f1ef;--mute:#9db8b4;--acc:#5ccfc0;--on:#06201d;--fix:#40360f;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1rem}
+h1{margin:0;font-size:1.8rem}
+.mute{color:var(--mute);font-size:.9rem;margin:.3rem 0}
+.row{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0;align-items:center}
+button,select,textarea{font:inherit;border:1px solid var(--acc);border-radius:.7rem;background:var(--card);color:var(--ink);padding:.5rem .7rem;max-width:100%}
+button{cursor:pointer}
+button.on,.go{background:var(--acc);color:var(--on)}
+button:disabled{opacity:.5}
+textarea{width:100%}
+.b{background:var(--card);border-radius:1.1rem 1.1rem 1.1rem .2rem;padding:.7rem .9rem;margin:.5rem 2rem .5rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.me{border-radius:1.1rem 1.1rem .2rem 1.1rem;margin:.5rem 0 .5rem 2rem;border:1px solid var(--acc)}
+.fix{background:var(--fix)}
+[hidden]{display:none!important}
+progress{width:100%;accent-color:var(--acc)}
+</style>
+</head>
+<body>
+<main>
+<h1>Bolo English</h1>
+<input id="code" hidden placeholder="App code likhein, phir bahar tap karke dobara bhejein" style="width:100%" onchange="window.__code=this.value;try{localStorage.setItem('code',this.value)}catch(e){};this.hidden=true">
+<p class="mute" id="stats"></p>
+<progress id="goal" max="10" value="0" aria-label="Aaj ka lakshya"></progress>
+<nav class="row"><button data-v="talk" class="on">Baatcheet</button><button data-v="tr">Translate</button><button data-v="ask">Poochho</button><button data-v="book">Meri galtiyan</button></nav>
+
+<section id="talk">
+<div class="row" id="chars"></div>
+<p class="mute" id="now"></p>
+<div class="row"><select id="lang" aria-label="Seekhne ki bhasha"></select><select id="scene" aria-label="Mahaul"></select><button id="new" class="go">Nayi baat</button></div>
+<label class="mute"><input type="checkbox" id="auto" checked> Dost ka jawab awaaz mein sunao</label>
+<div id="chat" aria-live="polite"></div>
+<textarea id="in" rows="2" placeholder="Apni baat boliye ya likhiye" aria-label="Aapka jawab"></textarea>
+<div class="row"><button class="mic" data-for="in">🎤 Bolo</button><button id="send" class="go">Bhejo</button><button id="help">Samajh nahi aaya</button><button id="how">Ise kaise bolun?</button><button id="again">Dobara suno</button></div>
+</section>
+
+<section id="tr" hidden>
+<div class="row"><select id="from" aria-label="Is bhasha se"></select><button id="swap" aria-label="Bhasha badlo">⇄</button><select id="to" aria-label="Is bhasha mein"></select></div>
+<textarea id="tin" rows="4" placeholder="Yahan boliye ya likhiye" aria-label="Translate karne ka text"></textarea>
+<div class="row"><button class="mic" data-for="tin">🎤 Bolo</button><button id="tgo" class="go">Translate karo</button></div>
+<div id="tout" class="b" hidden></div>
+<div class="row"><button id="tsay">Suno</button><button id="tcopy">Copy</button></div>
+</section>
+
+<section id="ask" hidden>
+<textarea id="q" rows="3" placeholder="Koi sawaal, ya: dosti par shayari likho" aria-label="Sawaal"></textarea>
+<div class="row"><button class="mic" data-for="q">🎤 Bolo</button><button id="qgo" class="go">Jawab do</button></div>
+<div id="ans" class="b" hidden></div><div id="src"></div>
+</section>
+<section id="book" hidden></section>
+<p class="mute" id="msg" role="status"></p>
+</main>
+<script>
+// Apne Cloudflare Worker ka address yahan likhein
+const SERVER="https://YOUR-WORKER.workers.dev";
+window.claude={use:async()=>{
+const ask=async prompt=>{
+let code="";try{code=localStorage.getItem("code")||""}catch(e){}
+if(!code){code=window.__code||"";}
+if(!code){const i=document.getElementById("code");i.hidden=false;i.focus();throw{code:"no_code"}}
+const res=await fetch(SERVER,{method:"POST",headers:{"Content-Type":"application/json","X-App-Code":code},body:JSON.stringify({prompt})});
+if(res.status===401){try{localStorage.removeItem("code")}catch(e){}window.__code="";document.getElementById("code").hidden=false}
+if(!res.ok)throw{code:res.status===429?"rate_limited":"error"};
+return (await res.json()).text};
+const f=async p=>({text:await ask(p),sources:[]});
+f.json=async p=>{const t=await ask(p);return JSON.parse(t.slice(t.indexOf("{"),t.lastIndexOf("}")+1))};
+return f}};
+</script>
+<script>
+const $=id=>document.getElementById(id),all=q=>[...document.querySelectorAll(q)];
+const L={English:"en-IN",Hindi:"hi-IN",Japanese:"ja-JP","Chinese (Mandarin)":"zh-CN","Spanish (Mexico)":"es-MX","Spanish (Spain)":"es-ES",French:"fr-FR",German:"de-DE",Arabic:"ar-SA",Russian:"ru-RU",Portuguese:"pt-BR",Korean:"ko-KR",Italian:"it-IT",Turkish:"tr-TR",Indonesian:"id-ID",Vietnamese:"vi-VN",Thai:"th-TH",Dutch:"nl-NL",Persian:"fa-IR",Bengali:"bn-IN",Urdu:"ur-PK",Marathi:"mr-IN",Tamil:"ta-IN",Telugu:"te-IN",Gujarati:"gu-IN",Kannada:"kn-IN",Malayalam:"ml-IN",Punjabi:"pa-IN",Nepali:"ne-NP",Swahili:"sw-KE"};
+const scenes=["Dost se gupshup","Job interview","Dukaan par","Hawai safar","Hotel","Doctor ke paas","Office meeting","Phone call"];
+const fill=(el,list,v)=>{list.forEach(x=>el.add(new Option(x)));el.value=v};
+fill($("lang"),Object.keys(L),"English");fill($("scene"),scenes,scenes[0]);
+fill($("from"),["Auto detect",...Object.keys(L)],"Auto detect");fill($("to"),Object.keys(L),"English");
+let s={xp:0,days:{},book:[]},history=[],last="",busy=false,gen=0;
+try{s=Object.assign(s,JSON.parse(localStorage.getItem("bolo2")))}catch(e){}
+// emoji, name, role, gender, stars needed, fixed language, place
+const C=[["🧑","Aman","Dost","male",0],["👩‍🏫","Neha","Teacher","female",30],["🧳","Yuki","Japan mein local guide","female",60,"Japanese","Tokyo"],["👧","Riya","Behan","female",100],["👦","Arjun","Bhai","male",140],["👩","Sunita","Mummy","female",190],["👨","Rajesh","Papa","male",240],["🏮","Wei","China mein dukaandar","male",300,"Chinese (Mandarin)","Beijing"],["🌮","Sofia","Mexico mein dost","female",370,"Spanish (Mexico)","Mexico City"],["💃","Priya","Girlfriend","female",450],["🕺","Kabir","Boyfriend","male",450],["👰","Meera","Wife","female",550],["🤵","Vikram","Husband","male",550],["🥐","Louis","France mein waiter","male",650,"French","Paris"],["🧓","Dr. Sharma","Aadarsh mentor","male",800]];
+let cur=0;const chats={};
+function chars(){const el=$("chars");el.textContent="";C.forEach((c,i)=>{const b=document.createElement("button"),open=s.xp>=c[4];b.textContent=open?`${c[0]} ${c[1]}`:`🔒 ${c[1]} ⭐${c[4]}`;b.title=c[2];b.disabled=!open;b.className=i===cur?"on":"";b.onclick=()=>pick(i);el.appendChild(b)})}
+function pick(i){if(busy)return;chats[cur]={html:[...$("chat").childNodes],history,last,lang:$("lang").value};cur=i;const c=C[i],o=chats[i];$("chat").textContent="";
+if(o){$("chat").append(...o.html);history=o.history;last=o.last;$("lang").value=o.lang}else{if(c[5])$("lang").value=c[5];else $("lang").value="English";reset()}
+$("lang").disabled=$("scene").disabled=!!c[5];$("now").textContent=`${c[1]}: ${c[2]}`;chars()}
+const save=()=>{try{localStorage.setItem("bolo2",JSON.stringify(s))}catch(e){}};
+const key=d=>d.toDateString();
+function stats(){let d=new Date(),n=0;if(!s.days[key(d)])d.setDate(d.getDate()-1);while(s.days[key(d)]){n++;d.setDate(d.getDate()-1)}
+const t=s.days[key(new Date())]||0;$("goal").value=t;$("stats").textContent=`🔥 ${n} din lagataar, ⭐ ${s.xp} stars, aaj ${t}/10 jawab`}
+const msg=t=>$("msg").textContent=t;
+function add(text,cls=""){const d=document.createElement("div");d.className="b "+cls;d.dir="auto";d.textContent=text;$("chat").appendChild(d);d.scrollIntoView({block:"nearest"})}
+function say(text,lang){if(!window.speechSynthesis||!text){msg("Awaaz uplabdh nahi hai.");return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=L[lang];u.rate=.9;speechSynthesis.speak(u)}
+const ready=window.claude?window.claude.use("sample"):Promise.resolve(null);
+async function ai(run){if(busy)return;busy=true;all(".go,#help").forEach(b=>b.disabled=true);msg("Soch raha hoon...");
+try{const sample=await ready;if(!sample){msg("AI yahan uplabdh nahi hai. Page ko Claude mein kholiye.");return}await run(sample);msg("")}
+catch(e){msg(e.code==="rate_limited"?"Limit ho gayi, thodi der baad try karein.":"Kaam nahi ho paya. Dobara try karein.")}
+finally{busy=false;all(".go,#help").forEach(b=>b.disabled=false)}}
+const persona=()=>{const c=C[cur];return `You are role-playing ${c[1]} (${c[3]}), the learner's ${c[2]}, for practice in ${$("lang").value}. ${c[6]?`The learner is a visitor in ${c[6]} and you are a local; speak slowly and simply.`:`Scene: ${$("scene").value}.`} The learner speaks Hindi. React naturally in 1-3 short sentences in your role's own tone. Respectful and non-sexual; if the learner seems under 18, never play a romantic partner. No jealousy or guilt-tripping. If asked, say honestly you are an AI. If they want to leave, say a warm short goodbye.`};
+function turn(text){const g=gen,lang=$("lang").value;ai(async sample=>{
+const r=await sample.json(`${persona()}
+Conversation so far: ${JSON.stringify(history.slice(-10))}
+Learner now says: ${JSON.stringify(text||"(start the conversation)")}
+JSON only: {"reply":"your reply in ${lang}","meaning":"the reply in Hindi (Devanagari)","correct":"natural correct version of the learner's sentence in ${lang}, or empty if already good or starting","why":"one short Hinglish explanation, or empty"}`,{cache:false});
+if(g!==gen)return;
+if(text){add(text,"me");history.push({learner:text});s.xp+=10;const k=key(new Date());s.days[k]=(s.days[k]||0)+1;
+if(r.correct){add(`Behtar: ${r.correct}\n${r.why}`,"fix");s.book=[{said:text,correct:r.correct,why:r.why},...s.book].slice(0,50)}else s.xp+=5;
+$("in").value="";save();stats();chars()}
+last=r.reply;history.push({you:r.reply});add(`${r.reply}\n${lang==="Hindi"?"":r.meaning}`);if($("auto").checked)say(last,lang)})}
+function reset(){gen++;history=[];last="";$("chat").textContent="";add("Namaste! Bhasha aur mahaul chuniye, phir “Nayi baat” dabaiye. Ya seedha kuchh boliye.")}
+$("lang").onchange=$("scene").onchange=reset;
+$("new").onclick=()=>{if(busy)return;reset();$("chat").textContent="";turn("")};
+$("send").onclick=()=>{const t=$("in").value.trim();t?turn(t):msg("Pehle kuchh boliye ya likhiye.")};
+$("help").onclick=()=>{if(!last){msg("Pehle baat shuru kijiye.");return}ai(async sample=>{const r=await sample(`A Hindi speaker did not understand this ${$("lang").value} line: ${JSON.stringify(last)}. In simple Hinglish explain its meaning, then give 2 possible replies in ${$("lang").value} with Roman pronunciation and Hindi meaning. Plain text.`,{cache:false});add(r.text,"fix")})};
+$("how").onclick=()=>{const t=$("in").value.trim();if(!t){msg("Box mein Hindi mein likhiye ki kya kehna hai.");return}ai(async sample=>{const r=await sample(`How to say this politely in ${$("lang").value}: ${JSON.stringify(t)}. Give the sentence in native script, then its pronunciation in Roman letters. Plain text only.`,{cache:false});add(r.text,"fix")})};
+$("again").onclick=()=>say(last,$("lang").value);
+$("swap").onclick=()=>{const a=$("from").value,b=$("to").value;if(a==="Auto detect"){msg("Pehle “Is bhasha se” chuniye.");return}$("from").value=b;$("to").value=a};
+$("tgo").onclick=()=>{const t=$("tin").value.trim();if(!t){msg("Pehle kuchh likhiye.");return}const to=$("to").value,from=$("from").value;ai(async sample=>{
+const r=await sample(`Translate from ${from==="Auto detect"?"whatever language it is (Hindi may be typed in Roman script)":from} into natural ${to}, in its native script. Reply with the translation only.\n\n${t}`,{cache:false});
+$("tout").dataset.lang=to;$("tout").dir="auto";$("tout").textContent=r.text;$("tout").hidden=false})};
+$("tsay").onclick=()=>say($("tout").textContent,$("tout").dataset.lang||$("to").value);
+$("tcopy").onclick=async()=>{try{await navigator.clipboard.writeText($("tout").textContent);msg("Copy ho gaya.")}catch(e){msg("Text ko daba kar copy karein.")}};
+all(".mic").forEach(b=>b.onclick=()=>{const box=$(b.dataset.for),R=window.SpeechRecognition||window.webkitSpeechRecognition,fallback=()=>{box.focus();msg("Keyboard ka mic 🎤 dabakar boliye.")};
+if(!R){fallback();return}const r=new R(),f=b.dataset.for==="in"?$("lang").value:$("from").value;r.lang=L[f]||"hi-IN";r.onresult=e=>box.value=e.results[0][0].transcript;r.onerror=fallback;r.onend=()=>b.classList.remove("on");try{r.start();b.classList.add("on");msg("Sun raha hoon...")}catch(e){fallback()}});
+$("qgo").onclick=()=>{const q=$("q").value.trim();if(!q){msg("Pehle sawaal likhiye.");return}ai(async sample=>{
+$("src").textContent="";
+const res=await sample(`Answer directly in the language and script the user writes in (Roman Hindi stays Roman Hindi). Search the web if current facts are needed. For shayari, poems or songs, write new original ones; do not reproduce existing copyrighted lyrics or poems. Plain text, concise.\n\n${q}`,{cache:false,webSearch:true});
+$("ans").textContent=res.text;$("ans").dir="auto";$("ans").hidden=false;
+(res.sources||[]).slice(0,4).forEach(x=>{if(!/^https?:/.test(x.url))return;const l=document.createElement("a");l.href=x.url;l.target="_blank";l.rel="noopener";l.textContent=x.title||x.url;l.style.cssText="display:block;color:var(--acc)";$("src").appendChild(l)})})};
+function book(){const el=$("book");el.textContent="";const p=(t,c)=>{const d=document.createElement("div");d.className=c;d.dir="auto";d.textContent=t;el.appendChild(d)};
+if(!s.book.length)p("Abhi koi galti save nahi hui. Baatcheet shuru kijiye.","mute");s.book.forEach(x=>p(`Aapne kaha: ${x.said}\nSahi: ${x.correct}\n${x.why}`,"b"))}
+all("nav button").forEach(b=>b.onclick=()=>{all("nav button").forEach(x=>x.classList.toggle("on",x===b));all("section").forEach(x=>x.hidden=x.id!==b.dataset.v);msg("");if(b.dataset.v==="book")book()});
+reset();stats();chars();$("now").textContent="Aman: Dost";
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js")</script>
+</body>
+</html>
